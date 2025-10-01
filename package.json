@@ -1,0 +1,16 @@
+{
+  "name": "iot-demo-simulator",
+  "version": "1.0.0",
+  "description": "IoT Demo MQTT Simulator",
+  "main": "mqtt_simulator.js",
+  "scripts": {
+    "start": "node mqtt_simulator.js",
+    "telegram": "node telegram_bot_simulator.js",
+    "alerts": "node alert_system.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "node-telegram-bot-api": "^0.66.0",
+    "ws": "^8.14.0"
+  }
+}

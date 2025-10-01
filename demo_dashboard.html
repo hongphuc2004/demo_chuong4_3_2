@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Monitoring Dashboard - DEMO</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: rgba(255,255,255,0.95);
+            padding: 20px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .title {
+            font-size: 28px;
+            font-weight: 700;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .title::before {
+            content: '🏠';
+            font-size: 32px;
+        }
+        
+        .status-badges {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        
+        .badge {
+            padding: 10px 16px;
+            border-radius: 25px;
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .badge::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .badge.connected { background: #d4edda; color: #155724; }
+        .badge.connected::before { background: #28a745; }
+        .badge.reconnecting { background: #fff3cd; color: #856404; }
+        .badge.reconnecting::before { background: #ffc107; }
+        .badge.disconnected { background: #f8d7da; color: #721c24; }
+        .badge.disconnected::before { background: #dc3545; }
+        .badge.online { background: #d1ecf1; color: #0c5460; }
+        .badge.online::before { background: #17a2b8; }
+        .badge.offline { background: #f8d7da; color: #721c24; }
+        .badge.offline::before { background: #dc3545; }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 20px;
+        }
+        
+        .card {
+            background: rgba(255,255,255,0.95);
+            padding: 25px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        
+        .card-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .metric:last-child {
+            border-bottom: none;
+        }
+        
+        .metric-label {
+            color: #666;
+            font-size: 15px;
+            font-weight: 500;
+        }
+        
+        .metric-value {
+            font-weight: 700;
+            font-size: 18px;
+            color: #333;
+        }
+        
+        .temp { color: #e74c3c; }
+        .humidity { color: #3498db; }
+        .gas { color: #f39c12; }
+        .light { color: #f1c40f; }
+        
+        .timestamp {
+            font-size: 12px;
+            color: #999;
+            text-align: center;
+            margin-top: 15px;
+            font-style: italic;
+        }
+        
+        .demo-banner {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            color: white;
+            padding: 15px;
+            text-align: center;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 600;
+            animation: glow 3s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { box-shadow: 0 0 20px rgba(255,107,107,0.5); }
+            to { box-shadow: 0 0 30px rgba(255,107,107,0.8); }
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
+            }
+            
+            .status-badges {
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="demo-banner">
+            🎯 IoT DEMO MODE - Live Sensor Simulation Running
+        </div>
+        
+        <div class="header">
+            <h1 class="title">IoT Control Center</h1>
+            <div class="status-badges">
+                <div id="brokerStatus" class="badge disconnected">WebSocket: Disconnected</div>
+                <div id="deviceStatus" class="badge offline">Device: Offline</div>
+            </div>
+        </div>
+        
+        <div class="grid">
+            <div class="card sensors">
+                <div class="card-title">📊 Environmental Sensors</div>
+                <div class="metric">
+                    <span class="metric-label">🌡️ Temperature</span>
+                    <span id="temperature" class="metric-value temp">--°C</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">💧 Humidity</span>
+                    <span id="humidity" class="metric-value humidity">--%</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">💨 Gas Level</span>
+                    <span id="gas" class="metric-value gas">--</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">☀️ Light Level</span>
+                    <span id="lux" class="metric-value light">-- lux</span>
+                </div>
+                <div id="sensorTimestamp" class="timestamp">Last update: <span class="loading"></span></div>
+            </div>
+            
+            <div class="card device">
+                <div class="card-title">🔧 Device Status</div>
+                <div class="metric">
+                    <span class="metric-label">💡 Light</span>
+                    <span id="lightState" class="metric-value">--</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">🌀 Fan</span>
+                    <span id="fanState" class="metric-value">--</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">📶 WiFi Signal</span>
+                    <span id="rssi" class="metric-value">-- dBm</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">⚙️ Firmware</span>
+                    <span id="firmware" class="metric-value">--</span>
+                </div>
+                <div id="deviceTimestamp" class="timestamp">Last update: <span class="loading"></span></div>
+            </div>
+            
+            <div class="card system">
+                <div class="card-title">⚡ System Monitor</div>
+                <div class="metric">
+                    <span class="metric-label">🔗 Connection</span>
+                    <span id="connectionState" class="metric-value">Initializing...</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">🏷️ Namespace</span>
+                    <span id="namespace" class="metric-value">lab/room1</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">📦 Messages Received</span>
+                    <span id="messageCount" class="metric-value">0</span>
+                </div>
+                <div id="systemTimestamp" class="timestamp">Demo time: <span id="currentTime">--</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===================== DEMO CONFIGURATION =====================
+        const WS_URL = 'ws://localhost:9001';
+        let messageCount = 0;
+        
+        // ===================== DOM ELEMENTS =====================
+        const elements = {
+            brokerStatus: document.getElementById('brokerStatus'),
+            deviceStatus: document.getElementById('deviceStatus'),
+            temperature: document.getElementById('temperature'),
+            humidity: document.getElementById('humidity'),
+            gas: document.getElementById('gas'),
+            lux: document.getElementById('lux'),
+            lightState: document.getElementById('lightState'),
+            fanState: document.getElementById('fanState'),
+            rssi: document.getElementById('rssi'),
+            firmware: document.getElementById('firmware'),
+            connectionState: document.getElementById('connectionState'),
+            sensorTimestamp: document.getElementById('sensorTimestamp'),
+            deviceTimestamp: document.getElementById('deviceTimestamp'),
+            currentTime: document.getElementById('currentTime'),
+            messageCount: document.getElementById('messageCount')
+        };
+        
+        // ===================== WEBSOCKET CONNECTION =====================
+        let ws;
+        let reconnectTimer;
+        
+        function connect() {
+            console.log('🔌 Connecting to WebSocket...');
+            updateStatus('reconnecting', 'Connecting...');
+            
+            ws = new WebSocket(WS_URL);
+            
+            ws.onopen = () => {
+                console.log('✅ WebSocket connected');
+                updateStatus('connected', 'Connected');
+                clearTimeout(reconnectTimer);
+                
+                // Subscribe to topics (simplified for demo)
+                ws.send(JSON.stringify({ type: 'subscribe', topic: 'lab/room1/+/+' }));
+            };
+            
+            ws.onmessage = (event) => {
+                try {
+                    const message = JSON.parse(event.data);
+                    console.log('📨 Received:', message);
+                    
+                    messageCount++;
+                    elements.messageCount.textContent = messageCount;
+                    
+                    if (message.topic && message.payload) {
+                        handleMessage(message.topic, message.payload);
+                    }
+                } catch (error) {
+                    console.error('❌ Failed to parse message:', error);
+                }
+            };
+            
+            ws.onclose = () => {
+                console.log('❌ WebSocket disconnected');
+                updateStatus('disconnected', 'Disconnected');
+                elements.deviceStatus.className = 'badge offline';
+                elements.deviceStatus.textContent = 'Device: Offline';
+                
+                // Auto-reconnect after 3 seconds
+                reconnectTimer = setTimeout(connect, 3000);
+            };
+            
+            ws.onerror = (error) => {
+                console.error('❌ WebSocket error:', error);
+                updateStatus('disconnected', 'Connection Error');
+            };
+        }
+        
+        function updateStatus(status, text) {
+            elements.brokerStatus.className = `badge ${status}`;
+            elements.brokerStatus.textContent = `WebSocket: ${text}`;
+            elements.connectionState.textContent = text;
+        }
+        
+        // ===================== MESSAGE HANDLERS =====================
+        function handleMessage(topic, data) {
+            switch (topic) {
+                case 'lab/room1/sensor/state':
+                    updateSensorData(data);
+                    break;
+                case 'lab/room1/device/state':
+                    updateDeviceData(data);
+                    break;
+                case 'lab/room1/sys/online':
+                    updateOnlineStatus(data);
+                    break;
+            }
+        }
+        
+        function updateSensorData(data) {
+            if (data.temp_c !== undefined) {
+                elements.temperature.textContent = `${parseFloat(data.temp_c).toFixed(1)}°C`;
+                
+                // Color code temperature
+                const temp = parseFloat(data.temp_c);
+                if (temp > 35) elements.temperature.style.color = '#e74c3c';
+                else if (temp > 30) elements.temperature.style.color = '#f39c12';
+                else elements.temperature.style.color = '#27ae60';
+            }
+            
+            if (data.hum_pct !== undefined) {
+                elements.humidity.textContent = `${parseFloat(data.hum_pct).toFixed(1)}%`;
+            }
+            
+            if (data.gas !== undefined) {
+                elements.gas.textContent = data.gas.toString();
+                
+                // Color code gas level
+                const gas = parseInt(data.gas);
+                if (gas > 1800) elements.gas.style.color = '#e74c3c';
+                else if (gas > 1500) elements.gas.style.color = '#f39c12';
+                else elements.gas.style.color = '#27ae60';
+            }
+            
+            if (data.lux !== undefined) {
+                elements.lux.textContent = `${data.lux} lux`;
+            }
+            
+            if (data.timestamp) {
+                elements.sensorTimestamp.textContent = `Last update: ${formatTimestamp(data.timestamp)}`;
+            }
+        }
+        
+        function updateDeviceData(data) {
+            if (data.light !== undefined) {
+                elements.lightState.textContent = data.light ? 'ON' : 'OFF';
+                elements.lightState.style.color = data.light ? '#f1c40f' : '#95a5a6';
+            }
+            
+            if (data.fan !== undefined) {
+                elements.fanState.textContent = data.fan ? 'ON' : 'OFF';
+                elements.fanState.style.color = data.fan ? '#3498db' : '#95a5a6';
+            }
+            
+            if (data.rssi !== undefined) {
+                elements.rssi.textContent = `${data.rssi} dBm`;
+                
+                // Color code signal strength
+                const rssi = parseInt(data.rssi);
+                if (rssi > -50) elements.rssi.style.color = '#27ae60';
+                else if (rssi > -70) elements.rssi.style.color = '#f39c12';
+                else elements.rssi.style.color = '#e74c3c';
+            }
+            
+            if (data.firmware !== undefined) {
+                elements.firmware.textContent = data.firmware;
+            }
+            
+            if (data.timestamp) {
+                elements.deviceTimestamp.textContent = `Last update: ${formatTimestamp(data.timestamp)}`;
+            }
+        }
+        
+        function updateOnlineStatus(data) {
+            const isOnline = data.status === 'online';
+            
+            elements.deviceStatus.className = `badge ${isOnline ? 'online' : 'offline'}`;
+            elements.deviceStatus.textContent = `Device: ${isOnline ? 'Online' : 'Offline'}`;
+        }
+        
+        function formatTimestamp(ts) {
+            const date = new Date(ts);
+            return date.toLocaleTimeString();
+        }
+        
+        // ===================== SYSTEM CLOCK =====================
+        function updateSystemTime() {
+            elements.currentTime.textContent = new Date().toLocaleString();
+        }
+        
+        // ===================== INITIALIZATION =====================
+        console.log('🚀 IoT Demo Dashboard Starting...');
+        console.log('📡 Connecting to:', WS_URL);
+        
+        // Start connections and timers
+        connect();
+        setInterval(updateSystemTime, 1000);
+        updateSystemTime();
+        
+        // Demo notification
+        setTimeout(() => {
+            console.log('🎯 DEMO: If you see sensor data updating, the simulation is working!');
+        }, 3000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Monitoring Dashboard</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f5f5f5;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .title {
+            font-size: 24px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .status-badges {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .badge {
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .badge.connected { background: #d4edda; color: #155724; }
+        .badge.reconnecting { background: #fff3cd; color: #856404; }
+        .badge.disconnected { background: #f8d7da; color: #721c24; }
+        .badge.online { background: #d1ecf1; color: #0c5460; }
+        .badge.offline { background: #f8d7da; color: #721c24; }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .card-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .card-title::before {
+            content: '';
+            width: 4px;
+            height: 20px;
+            border-radius: 2px;
+        }
+        
+        .sensors .card-title::before { background: #007bff; }
+        .device .card-title::before { background: #28a745; }
+        .system .card-title::before { background: #6f42c1; }
+        
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .metric:last-child {
+            border-bottom: none;
+        }
+        
+        .metric-label {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .metric-value {
+            font-weight: 600;
+            font-size: 16px;
+            color: #333;
+        }
+        
+        .temp { color: #ff6b6b; }
+        .humidity { color: #4ecdc4; }
+        .gas { color: #ffa726; }
+        .light { color: #ffeb3b; }
+        
+        .timestamp {
+            font-size: 12px;
+            color: #999;
+            text-align: center;
+            margin-top: 10px;
+        }
+        
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
+            }
+            
+            .status-badges {
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 class="title">IoT Monitoring Dashboard</h1>
+            <div class="status-badges">
+                <div id="brokerStatus" class="badge disconnected">Broker: Disconnected</div>
+                <div id="deviceStatus" class="badge offline">Device: Unknown</div>
+            </div>
+        </div>
+        
+        <div class="grid">
+            <div class="card sensors">
+                <div class="card-title">📊 Sensor Readings</div>
+                <div class="metric">
+                    <span class="metric-label">Temperature</span>
+                    <span id="temperature" class="metric-value temp">--°C</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Humidity</span>
+                    <span id="humidity" class="metric-value humidity">--%</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Gas Level</span>
+                    <span id="gas" class="metric-value gas">--</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Light Level</span>
+                    <span id="lux" class="metric-value light">-- lux</span>
+                </div>
+                <div id="sensorTimestamp" class="timestamp">Last update: --</div>
+            </div>
+            
+            <div class="card device">
+                <div class="card-title">🔧 Device Control</div>
+                <div class="metric">
+                    <span class="metric-label">Light</span>
+                    <span id="lightState" class="metric-value">--</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Fan</span>
+                    <span id="fanState" class="metric-value">--</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">WiFi Signal</span>
+                    <span id="rssi" class="metric-value">-- dBm</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Firmware</span>
+                    <span id="firmware" class="metric-value">--</span>
+                </div>
+                <div id="deviceTimestamp" class="timestamp">Last update: --</div>
+            </div>
+            
+            <div class="card system">
+                <div class="card-title">⚡ System Status</div>
+                <div class="metric">
+                    <span class="metric-label">Device Online</span>
+                    <span id="deviceOnline" class="metric-value">Unknown</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Connection</span>
+                    <span id="connectionState" class="metric-value">Disconnected</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Namespace</span>
+                    <span id="namespace" class="metric-value">--</span>
+                </div>
+                <div id="systemTimestamp" class="timestamp">System time: <span id="currentTime">--</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===================== CONFIGURATION =====================
+        const MQTT_HOST_WS = 'ws://localhost:9001';
+        const MQTT_USERNAME = '';
+        const MQTT_PASSWORD = '';
+        const NS = 'lab/room1';
+        
+        // ===================== MQTT SETUP =====================
+        const options = {
+            reconnectPeriod: 5000,
+            clientId: 'web_readonly_' + Math.random().toString(16).substr(2, 8)
+        };
+        
+        const client = mqtt.connect(MQTT_HOST_WS, options);
+        
+        // Topics
+        const topics = {
+            sensor: `${NS}/sensor/state`,
+            device: `${NS}/device/state`,
+            online: `${NS}/sys/online`
+        };
+        
+        // ===================== DOM ELEMENTS =====================
+        const elements = {
+            brokerStatus: document.getElementById('brokerStatus'),
+            deviceStatus: document.getElementById('deviceStatus'),
+            temperature: document.getElementById('temperature'),
+            humidity: document.getElementById('humidity'),
+            gas: document.getElementById('gas'),
+            lux: document.getElementById('lux'),
+            lightState: document.getElementById('lightState'),
+            fanState: document.getElementById('fanState'),
+            rssi: document.getElementById('rssi'),
+            firmware: document.getElementById('firmware'),
+            deviceOnline: document.getElementById('deviceOnline'),
+            connectionState: document.getElementById('connectionState'),
+            namespace: document.getElementById('namespace'),
+            sensorTimestamp: document.getElementById('sensorTimestamp'),
+            deviceTimestamp: document.getElementById('deviceTimestamp'),
+            currentTime: document.getElementById('currentTime')
+        };
+        
+        // ===================== MQTT EVENT HANDLERS =====================
+        client.on('connect', () => {
+            console.log('Connected to MQTT broker');
+            updateBrokerStatus('connected');
+            
+            // Subscribe to topics
+            Object.values(topics).forEach(topic => {
+                client.subscribe(topic, (err) => {
+                    if (err) {
+                        console.error('Failed to subscribe to', topic, err);
+                    } else {
+                        console.log('Subscribed to', topic);
+                    }
+                });
+            });
+            
+            // Update namespace display
+            elements.namespace.textContent = NS;
+        });
+        
+        client.on('reconnect', () => {
+            console.log('Reconnecting to MQTT broker...');
+            updateBrokerStatus('reconnecting');
+        });
+        
+        client.on('close', () => {
+            console.log('Disconnected from MQTT broker');
+            updateBrokerStatus('disconnected');
+        });
+        
+        client.on('error', (err) => {
+            console.error('MQTT connection error:', err);
+            updateBrokerStatus('disconnected');
+        });
+        
+        client.on('message', (topic, message) => {
+            try {
+                const data = JSON.parse(message.toString());
+                console.log('Received:', topic, data);
+                
+                switch (topic) {
+                    case topics.sensor:
+                        updateSensorData(data);
+                        break;
+                    case topics.device:
+                        updateDeviceData(data);
+                        break;
+                    case topics.online:
+                        updateOnlineStatus(data);
+                        break;
+                }
+            } catch (err) {
+                console.error('Failed to parse message:', err, message.toString());
+            }
+        });
+        
+        // ===================== UPDATE FUNCTIONS =====================
+        function updateBrokerStatus(status) {
+            elements.brokerStatus.className = `badge ${status}`;
+            elements.brokerStatus.textContent = `Broker: ${status.charAt(0).toUpperCase() + status.slice(1)}`;
+            elements.connectionState.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+        }
+        
+        function updateSensorData(data) {
+            if (data.temp_c !== undefined) {
+                elements.temperature.textContent = `${data.temp_c.toFixed(1)}°C`;
+            }
+            if (data.hum_pct !== undefined) {
+                elements.humidity.textContent = `${data.hum_pct.toFixed(1)}%`;
+            }
+            if (data.gas !== undefined) {
+                elements.gas.textContent = data.gas.toString();
+            }
+            if (data.lux !== undefined) {
+                elements.lux.textContent = `${data.lux} lux`;
+            }
+            
+            if (data.ts) {
+                elements.sensorTimestamp.textContent = `Last update: ${formatTimestamp(data.ts)}`;
+            }
+        }
+        
+        function updateDeviceData(data) {
+            if (data.light !== undefined) {
+                elements.lightState.textContent = data.light.toUpperCase();
+                elements.lightState.style.color = data.light === 'on' ? '#28a745' : '#6c757d';
+            }
+            if (data.fan !== undefined) {
+                elements.fanState.textContent = data.fan.toUpperCase();
+                elements.fanState.style.color = data.fan === 'on' ? '#007bff' : '#6c757d';
+            }
+            if (data.rssi !== undefined) {
+                elements.rssi.textContent = `${data.rssi} dBm`;
+                // Color code signal strength
+                const rssi = parseInt(data.rssi);
+                if (rssi > -50) elements.rssi.style.color = '#28a745';
+                else if (rssi > -70) elements.rssi.style.color = '#ffc107';
+                else elements.rssi.style.color = '#dc3545';
+            }
+            if (data.fw !== undefined) {
+                elements.firmware.textContent = data.fw;
+            }
+            
+            if (data.ts) {
+                elements.deviceTimestamp.textContent = `Last update: ${formatTimestamp(data.ts)}`;
+            }
+        }
+        
+        function updateOnlineStatus(data) {
+            const isOnline = data.online === true;
+            elements.deviceOnline.textContent = isOnline ? 'Online' : 'Offline';
+            elements.deviceOnline.style.color = isOnline ? '#28a745' : '#dc3545';
+            
+            elements.deviceStatus.className = `badge ${isOnline ? 'online' : 'offline'}`;
+            elements.deviceStatus.textContent = `Device: ${isOnline ? 'Online' : 'Offline'}`;
+        }
+        
+        function formatTimestamp(ts) {
+            // Handle both Unix timestamp and ISO string
+            const date = typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts);
+            return date.toLocaleString();
+        }
+        
+        // ===================== SYSTEM CLOCK =====================
+        function updateSystemTime() {
+            elements.currentTime.textContent = new Date().toLocaleString();
+        }
+        
+        // Update system time every second
+        setInterval(updateSystemTime, 1000);
+        updateSystemTime();
+        
+        // ===================== INITIALIZATION =====================
+        console.log('IoT Dashboard initialized');
+        console.log('Connecting to:', MQTT_HOST_WS);
+        console.log('Namespace:', NS);
+        
+        // Set initial state
+        elements.namespace.textContent = NS;
+    </script>
+</body>
+</html>
